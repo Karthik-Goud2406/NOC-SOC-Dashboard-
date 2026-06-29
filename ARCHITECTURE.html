@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOC/SOC Agent Mesh — Live Architecture</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#121826; --panel2:#0f1420; --line:#26304a;
+    --txt:#e6edf6; --mut:#94a3b8; --acc:#38bdf8; --acc2:#a78bfa;
+    --ok:#22c55e; --warn:#f59e0b; --crit:#ef4444; --det:#14b8a6; --llm:#f472b6;
+    --kafka:#f59e0b; --loki:#fb923c; --ai:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#16203a 0%,var(--bg) 55%);
+       color:var(--txt);font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;}
+  a{color:var(--acc)}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px 22px 80px;}
+  header h1{font-size:30px;margin:0 0 4px;letter-spacing:.3px}
+  header .sub{color:var(--mut);font-size:15px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;
+        font-size:12.5px;font-weight:600;border:1px solid var(--line)}
+  .pill.ok{background:rgba(34,197,94,.12);color:#86efac;border-color:rgba(34,197,94,.4)}
+  .pill.det{background:rgba(20,184,166,.12);color:#5eead4;border-color:rgba(20,184,166,.4)}
+  .pill.llm{background:rgba(244,114,182,.12);color:#f9a8d4;border-color:rgba(244,114,182,.4)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .dot.live{background:var(--ok);box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}70%{box-shadow:0 0 0 9px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+
+  .banner{margin:22px 0;padding:16px 18px;border-radius:14px;border:1px solid rgba(34,197,94,.35);
+          background:linear-gradient(90deg,rgba(34,197,94,.10),rgba(34,197,94,.02));
+          display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .banner b{color:#bbf7d0}
+
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:18px 0 6px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+  .kpi .v{font-size:22px;font-weight:700}
+  .kpi .l{color:var(--mut);font-size:12px;margin-top:2px}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+  h2{font-size:20px;margin:40px 0 6px;display:flex;align-items:center;gap:10px}
+  h2 .num{font-size:13px;color:#0b0f17;background:var(--acc);border-radius:7px;padding:2px 9px;font-weight:800}
+  .lead{color:var(--mut);margin:0 0 16px;max-width:980px}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+
+  /* flow diagram */
+  .flow{display:flex;flex-direction:column;gap:0}
+  .row{display:flex;align-items:stretch;gap:14px;flex-wrap:wrap}
+  .node{flex:1;min-width:150px;background:var(--panel2);border:1px solid var(--line);
+        border-radius:12px;padding:12px 13px;position:relative}
+  .node .t{font-weight:700;font-size:14px;margin-bottom:3px}
+  .node .d{color:var(--mut);font-size:12px}
+  .node .tag{position:absolute;top:-9px;right:10px;font-size:10px;font-weight:700;
+             padding:1px 7px;border-radius:6px}
+  .tag.det{background:#0e3b35;color:#5eead4;border:1px solid #14b8a6}
+  .tag.llm{background:#3b1230;color:#f9a8d4;border:1px solid #f472b6}
+  .tag.io{background:#1e2a4a;color:#93c5fd;border:1px solid #3b82f6}
+  .node.src{border-left:3px solid var(--loki)}
+  .node.det{border-left:3px solid var(--det)}
+  .node.llm{border-left:3px solid var(--llm)}
+  .node.io{border-left:3px solid var(--acc)}
+  .arrow{display:flex;align-items:center;justify-content:center;color:var(--acc);font-size:22px;padding:6px 0}
+  .arrow.down{height:26px}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+  tr:hover td{background:rgba(56,189,248,.04)}
+  code{background:#0b1120;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#7dd3fc}
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 17px}
+  .card h3{margin:0 0 4px;font-size:15.5px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .card h3 .badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:6px}
+  .card .meta{color:var(--mut);font-size:12.5px;margin:8px 0 0}
+  .card .meta b{color:var(--txt);font-weight:600}
+  .chain{font-size:12px;color:var(--mut)}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0;color:var(--mut);font-size:13px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:13px;height:13px;border-radius:4px;display:inline-block}
+
+  .note{border-left:3px solid var(--warn);background:rgba(245,158,11,.07);
+        padding:12px 15px;border-radius:0 10px 10px 0;margin:14px 0;color:#fde68a;font-size:13.5px}
+  .good{border-left-color:var(--ok);background:rgba(34,197,94,.07);color:#bbf7d0}
+  footer{margin-top:50px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px}
+  .small{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>NOC / SOC Agent Mesh — Architecture</h1>
+  <div class="sub">Bank network + security operations &nbsp;·&nbsp; 6-agent pipeline &nbsp;·&nbsp; Kafka / Loki / LLM &nbsp;·&nbsp; Grafana write-back</div>
+</header>
+
+<div class="banner">
+  <span class="pill ok"><span class="dot live"></span> LIVE &amp; HEALTHY</span>
+  <div>
+    <b>Verified against the running Loki</b> (<span class="mono">http://65.0.120.127:3100</span>) on <b>2026-06-18</b>.
+    Last AI write-back: <b>11:49:59Z</b>. In the last 2 h the full chain produced
+    <b>677</b> incidents → 677 RCA → 677 recommendations → 677 summaries (perfect 1:1:1:1),
+    + 1309 branch-health, 177 dashboard, 23 anomaly records. <b>Active LLM: OpenAI.</b>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="v">6</div><div class="l">agents in mesh</div></div>
+  <div class="kpi"><div class="v">9</div><div class="l">log sources in Loki</div></div>
+  <div class="kpi"><div class="v">3</div><div class="l">metric streams</div></div>
+  <div class="kpi"><div class="v">7</div><div class="l">correlation rules</div></div>
+  <div class="kpi"><div class="v">5,366</div><div class="l">AI records / 7d</div></div>
+  <div class="kpi"><div class="v">OpenAI</div><div class="l">LLM provider (active)</div></div>
+</div>
+<p class="small">Counts are pulled from the live Loki via <code>count_over_time</code> — they are real, not illustrative.</p>
+
+<!-- ============================================================= -->
+<h2><span class="num">1</span> End-to-end data flow</h2>
+<p class="lead">Events flow left→right. <b>Teal = deterministic code</b> (classification, correlation, anomaly, aggregation — never the LLM). <b>Pink = LLM reasoning</b> (summary, RCA, remediation). Blue = I/O / transport. Every incident the agents produce is written <b>back into Loki</b> under <code>{source="ai-agent"}</code> so Grafana renders it in near real-time.</p>
+
+<div class="panel">
+<div class="flow">
+
+  <div class="row">
+    <div class="node src"><span class="tag io">SOURCES</span><div class="t">9 telemetry sources</div><div class="d">SolarWinds, ManageEngine, FortiSIEM, Sentinel, EDR, Firewall, Darknet, Windows + metrics</div></div>
+    <div class="node io"><span class="tag io">TRANSPORT</span><div class="t">Loki (live) / Kafka (design)</div><div class="d">Loki is the real firehose tailed today; Kafka <code>noc.events</code> is the wired alternate</div></div>
+    <div class="node io"><span class="tag io">NORMALIZE</span><div class="t">to_raw_event()</div><div class="d">vendor JSON → one <code>RawEvent</code> shape; derives <code>event_type</code> from message text</div></div>
+  </div>
+
+  <div class="arrow down">↓</div>
+
+  <div class="row">
+    <div class="node det"><span class="tag det">CODE</span><div class="t">1 · Classify</div><div class="d"><code>taxonomy.classify()</code> → domain + severity. Source's own severity wins.</div></div>
+    <div class="node det"><span class="tag det">CODE</span><div class="t">2 · Enrich</div><div class="d"><code>enrichment.enrich()</code> → CMDB / asset / runbooks <b>+ Loki context window</b></div></div>
+    <div class="node det"><span class="tag det">CODE</span><div class="t">3 · Correlate</div><div class="d"><code>Correlator</code> sliding-window rules → group related events / early warning</div></div>
+    <div class="node det"><span class="tag det">CODE</span><div class="t">4 · Anomaly</div><div class="d"><code>AnomalyDetector</code> thresholds → pre-incident <code>AnomalySignal</code></div></div>
+  </div>
+
+  <div class="arrow down">↓</div>
+
+  <div class="row">
+    <div class="node llm"><span class="tag llm">LLM · fast</span><div class="t">Agent A · Summarize</div><div class="d">gpt-4o-mini → typed <code>{title, summary}</code></div></div>
+    <div class="node llm"><span class="tag llm">LLM · deep</span><div class="t">Agent B · RCA</div><div class="d">gpt-4.1 → <code>RootCause</code> {cause, evidence, confidence}</div></div>
+    <div class="node llm"><span class="tag llm">LLM · deep</span><div class="t">Agent C · Remediation</div><div class="d">gpt-4.1 → <code>Remediation</code> (advisory, needs sign-off)</div></div>
+  </div>
+
+  <div class="arrow down">↓</div>
+
+  <div class="row">
+    <div class="node det"><span class="tag det">CODE</span><div class="t">Build Incident</div><div class="d">merge deterministic + LLM fields → one <code>Incident</code> JSON</div></div>
+    <div class="node io"><span class="tag io">SINKS</span><div class="t">emit()</div><div class="d">Jira ticket · print JSON · notify/escalate · Grafana annotation · reporting</div></div>
+    <div class="node llm"><span class="tag io">WRITE-BACK</span><div class="t">store_ai_results()</div><div class="d">push 4–5 streams to Loki <code>{source="ai-agent"}</code></div></div>
+    <div class="node src"><span class="tag io">VISUAL</span><div class="t">Grafana</div><div class="d">dashboards read the ai-agent streams + raw metrics</div></div>
+  </div>
+
+</div>
+<div class="legend">
+  <span><i class="sw" style="background:var(--det)"></i> Deterministic (code, reproducible)</span>
+  <span><i class="sw" style="background:var(--llm)"></i> LLM reasoning (typed output)</span>
+  <span><i class="sw" style="background:var(--acc)"></i> I/O &amp; transport</span>
+  <span><i class="sw" style="background:var(--loki)"></i> Source / sink</span>
+</div>
+</div>
+
+<div class="note good"><b>Design conviction:</b> classification, correlation, anomaly detection and reporting are <b>deterministic code</b> — repeatable and auditable. The LLM only writes the <i>narrative</i> (summary / RCA / remediation) and always returns a <b>schema-validated typed object</b>, never free text.</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">2</span> Are the agents reading Kafka or Loki?</h2>
+<p class="lead">Both paths exist in code; only one is actually feeding the live system today.</p>
+
+<div class="grid2">
+  <div class="card">
+    <h3>Loki tailing — <span class="badge" style="background:rgba(34,197,94,.15);color:#86efac">ACTIVE TODAY</span></h3>
+    <div class="meta"><b>tools/run_loki_live.py</b> polls Loki for new <code>{source=~"solarwinds|manageengine"}</code> events since a cursor, runs each through the full pipeline, and writes AI output back to Loki.</div>
+    <div class="meta">It explicitly sets <code>kafka_producer.publish_incident = lambda inc: None</code> — i.e. <b>Kafka publish is disabled on this path</b>. The 5,366 ai-agent records confirm this is the live route.</div>
+    <div class="meta">Loki endpoint hard-set to <code>http://65.0.120.127:3100</code>, tenant empty, asset label <code>device_id</code>.</div>
+  </div>
+  <div class="card">
+    <h3>Kafka consume — <span class="badge" style="background:rgba(245,158,11,.15);color:#fcd34d">WIRED, DESIGN PATH</span></h3>
+    <div class="meta"><b>connectors/kafka_consumer.py</b> subscribes to topic <code>noc.events</code> and calls <code>orchestrator.handle_event</code> per message; commits offset only after success (at-least-once).</div>
+    <div class="meta">Enriched incidents are published back to <code>noc.incidents</code> via <b>kafka_producer</b>. Bootstrap defaults to <code>localhost:9092</code>; SASL/SSL ready for Confluent/MSK.</div>
+    <div class="meta">This is the production transport for when sources publish to Kafka directly. The same <code>handle_event</code> pipeline serves both paths.</div>
+  </div>
+</div>
+<div class="note"><b>Answer:</b> Right now the agents are <b>reading from Loki</b> (the real device firehose). Kafka is fully implemented and is the intended production transport, but it is <b>bypassed in the live runner</b>. Loki is also where context is fetched <i>and</i> where AI results are written — it plays source, context store, and sink.</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">3</span> How each agent is created &amp; what it does</h2>
+<p class="lead">There are two implementations of the reasoning layer. The <b>active</b> one is direct-SDK functions in <code>agents/reasoning.py</code>. An <b>ADK-native</b> equivalent (<code>adk_agents.py</code>) packages the same logic as Google ADK <code>LlmAgent</code>s in a <code>SequentialAgent</code> for Agent-Engine deployment.</p>
+
+<div class="grid2">
+  <div class="card">
+    <h3>1 · Classifier <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">RawEvent → (Domain, Severity)</div>
+    <div class="meta"><b>Created:</b> pure function <code>taxonomy.classify()</code>.</div>
+    <div class="meta"><b>Task:</b> map <code>(source, event_type)</code> via a static taxonomy table; the source system's own severity is authoritative. Falls back to category-based mapping for unknown pairs.</div>
+  </div>
+
+  <div class="card">
+    <h3>2 · Enrichment <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">RawEvent → ContextBundle (cmdb, asset, runbooks, <b>recent_logs</b>)</div>
+    <div class="meta"><b>Created:</b> <code>enrichment.enrich()</code>; calls <code>loki_client.context_for_event()</code>.</div>
+    <div class="meta"><b>Task — how it reads Loki:</b> builds a time window (±<code>context_window_minutes</code>) around the event, runs LogQL <code>{device_id=~".*ASSET.*", source=~".+"}</code> over <code>/loki/api/v1/query_range</code>, tries each asset label in order, then falls back to a free-text grep. Returns the surrounding log lines the RCA agent reasons over.</div>
+  </div>
+
+  <div class="card">
+    <h3>3 · Correlator <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">EnrichedEvent → CorrelationGroup (+ early_warning)</div>
+    <div class="meta"><b>Created:</b> stateful <code>Correlator</code> object holding a bounded <code>deque</code> sliding window (default 30 min, 5000 events).</div>
+    <div class="meta"><b>Task — how it correlates:</b> on each event it checks 7 rules. When all <code>(source,event_type)</code> signatures of a rule appear on a <i>related key</i> (same host / same branch / brand) inside the window, it fuses them into one incident. Single-signature rules (brute-force) need a burst of ≥3. See §5.</div>
+  </div>
+
+  <div class="card">
+    <h3>4 · Anomaly Detector <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">EnrichedEvent → AnomalySignal | None</div>
+    <div class="meta"><b>Created:</b> stateful <code>AnomalyDetector</code>, sliding window (default 300 s).</div>
+    <div class="meta"><b>Task — early warning before an incident forms:</b> 5 detectors — CPU spike (≥90 %), traffic spike (≥900 Mbps), failed-login burst (≥5), port scan (explicit or ≥10 distinct ports), event-rate spike (≥20). Returns the highest-risk signal. <b>23 anomaly records in last 2 h.</b></div>
+  </div>
+
+  <div class="card">
+    <h3>A · Summarizer <span class="badge" style="background:#3b1230;color:#f9a8d4">LLM · FAST</span></h3>
+    <div class="chain">context_block → {title, summary}</div>
+    <div class="meta"><b>Created:</b> <code>reasoning.summarize_event()</code> → <code>_generate("fast", …)</code> on <b>gpt-4o-mini</b>.</div>
+    <div class="meta"><b>Task — how it summarizes:</b> a system prompt frames it as a bank NOC/SOC triage analyst; given the flattened event group it returns a terse, factual title + summary — "do not invent details". Structured Outputs guarantee the typed object.</div>
+  </div>
+
+  <div class="card">
+    <h3>B · RCA Engine <span class="badge" style="background:#3b1230;color:#f9a8d4">LLM · DEEP</span></h3>
+    <div class="chain">context_block (+ Loki logs) → RootCause</div>
+    <div class="meta"><b>Created:</b> <code>reasoning.run_rca()</code> → <code>_generate("deep", …)</code> on <b>gpt-4.1</b>.</div>
+    <div class="meta"><b>Task:</b> reads event + correlated events + recent Loki logs + CMDB facts, returns the single most probable cause with <b>cited evidence</b> and a 0–1 confidence; instructed to lower confidence rather than guess, never fabricate.</div>
+  </div>
+
+  <div class="card">
+    <h3>C · Remediation Advisor <span class="badge" style="background:#3b1230;color:#f9a8d4">LLM · DEEP</span></h3>
+    <div class="chain">context_block + RootCause → Remediation</div>
+    <div class="meta"><b>Created:</b> <code>reasoning.run_remediation()</code> on <b>gpt-4.1</b>.</div>
+    <div class="meta"><b>Task:</b> ordered concrete steps + rollback note + OEM escalation path. <code>automatable=true</code> only for low-risk reversible actions. <b>Nothing auto-executes</b> — <code>require_human_signoff</code> is on (bank policy).</div>
+  </div>
+
+  <div class="card">
+    <h3>5 · Jira Ticketing <span class="badge" style="background:#1e2a4a;color:#93c5fd">ACTION</span></h3>
+    <div class="chain">Incident → JiraResult (ticket key)</div>
+    <div class="meta"><b>Created:</b> <code>sinks/jira_agent.py</code>; in-memory simulation when <code>JIRA_URL</code> is empty.</div>
+    <div class="meta"><b>Task:</b> create/update a ticket and stamp <code>ticket_id</code> on the incident. Routing to humans, not autonomous remediation — allowed under policy.</div>
+  </div>
+
+  <div class="card">
+    <h3>6 · Reporting <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">Incidents → IncidentReport (daily/weekly/monthly)</div>
+    <div class="meta"><b>Created:</b> <code>ReportingAgent</code> singleton; <code>emit()</code> calls <code>reporter.record()</code>.</div>
+    <div class="meta"><b>Task:</b> roll up counts by domain/severity, top issue, top assets, open tickets — pure aggregation, no LLM.</div>
+  </div>
+
+  <div class="card">
+    <h3>+ Dashboard Summarizer <span class="badge" style="background:#0e3b35;color:#5eead4">DETERMINISTIC</span></h3>
+    <div class="chain">raw Loki records → panel-ready dashboard JSON</div>
+    <div class="meta"><b>Created:</b> <code>agents/dashboard_summary.py</code> · <code>summarize()</code>.</div>
+    <div class="meta"><b>Task:</b> compress logs into availability %, alarms, top errors, incidents-by-priority, utilization — every number computed from records, nothing invented. <b>177 dashboard records / 2 h.</b></div>
+  </div>
+</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">4</span> The ADK orchestration (deploy path)</h2>
+<p class="lead">When deployed on Google Agent Engine, the same logic is expressed as ADK agents. The key constraint shapes the design:</p>
+<div class="panel">
+<div class="note"><b>ADK rule:</b> an <code>LlmAgent</code> with <code>output_schema</code> set <b>cannot call tools</b>. So the agent that <i>reads Loki</i> (a tool call) must be separate from the agents that emit structured JSON.</div>
+<div class="flow">
+  <div class="row">
+    <div class="node det"><span class="tag det">CODE (pre-chain)</span><div class="t">Correlate</div><div class="d">groups events, seeds <code>session.state</code></div></div>
+    <div class="arrow">→</div>
+    <div class="node llm"><span class="tag llm">TOOL, no schema</span><div class="t">loki_investigator</div><div class="d">calls <code>query_loki()</code> tool, writes free-text notes → <code>state["investigation"]</code></div></div>
+    <div class="arrow">→</div>
+    <div class="node llm"><span class="tag llm">schema, no tool</span><div class="t">rca_structurer</div><div class="d">→ <code>RootCause</code> JSON</div></div>
+  </div>
+  <div class="arrow down">↓</div>
+  <div class="row">
+    <div class="node llm"><span class="tag llm">schema, no tool</span><div class="t">summarizer</div><div class="d">→ <code>{title,summary}</code></div></div>
+    <div class="arrow">→</div>
+    <div class="node llm"><span class="tag llm">schema, no tool</span><div class="t">remediator</div><div class="d">→ <code>Remediation</code></div></div>
+    <div class="arrow">→</div>
+    <div class="node io"><span class="tag io">SequentialAgent</span><div class="t">noc_soc_incident_pipeline</div><div class="d">runs the four in order; state flows via <code>output_key</code> + <code>{templating}</code></div></div>
+  </div>
+</div>
+<p class="small">State passes between agents through session state: each writes <code>output_key</code>, the next reads it with <code>{key}</code> instruction templating. Correlation is <b>not</b> an agent — it runs as code before the chain.</p>
+</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">5</span> Correlation rules (the "where logic lives")</h2>
+<p class="lead">These deterministic rules turn many raw alerts into a few real incidents. "Related key" decides what counts as the same event cluster.</p>
+<div class="panel">
+<table>
+<thead><tr><th>Rule</th><th>Signatures (source · event_type)</th><th>Related by</th><th>Window</th><th>Severity</th><th>Early warn</th></tr></thead>
+<tbody>
+<tr><td>network_outage</td><td>SolarWinds Interface Flap + Node Down</td><td>host</td><td>10 m</td><td>CRITICAL</td><td>—</td></tr>
+<tr><td>brute_force_attempt</td><td>FortiSIEM Failed Login (≥3 burst)</td><td>host</td><td>10 m</td><td>HIGH</td><td>✓</td></tr>
+<tr><td>active_intrusion</td><td>FortiSIEM Failed Login + Darktrace Lateral Movement</td><td>host</td><td>30 m</td><td>CRITICAL</td><td>—</td></tr>
+<tr><td>exploited_vulnerability</td><td>Tenable Critical CVE + Darktrace Lateral Movement</td><td>host</td><td>24 h</td><td>CRITICAL</td><td>—</td></tr>
+<tr><td>atm_outage_network</td><td>ATM Offline + SolarWinds Node Down</td><td>branch</td><td>15 m</td><td>CRITICAL</td><td>—</td></tr>
+<tr><td>atm_physical_tamper</td><td>Raspberry AI Unauthorized Access + ATM Offline</td><td>branch</td><td>15 m</td><td>CRITICAL</td><td>—</td></tr>
+<tr><td>phishing_campaign</td><td>ZeroFox Fraud Domain + Sendmarc DMARC Failure</td><td>brand</td><td>12 h</td><td>HIGH</td><td>✓</td></tr>
+</tbody>
+</table>
+</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">6</span> Which LLM, and why</h2>
+<div class="grid2">
+<div class="card">
+  <h3>Provider abstraction</h3>
+  <div class="meta"><code>reasoning.py</code> supports <b>3 backends</b> behind one interface, switched by <code>LLM_PROVIDER</code>: <b>openai</b> (active), <b>claude</b>, <b>gemini</b>. <code>_generate()</code> dispatches to the right SDK; <code>llm_ready()</code> verifies a key/project is present.</div>
+  <div class="meta"><b>Active config</b> (from <code>.env</code>): <code>LLM_PROVIDER=openai</code>, fast=<b>gpt-4o-mini</b>, deep=<b>gpt-4.1</b>.</div>
+</div>
+<div class="card">
+  <h3>Two-tier strategy — why</h3>
+  <div class="meta"><b>Fast tier</b> (gpt-4o-mini): high-volume, cheap — used for triage/summary on every event. <b>Deep tier</b> (gpt-4.1): reserved for RCA + remediation reasoning where quality matters.</div>
+  <div class="meta"><b>Accuracy choices:</b> Structured Outputs (strict <code>json_schema</code>) → no free-text drift; low temperature (0.1) → deterministic triage; correlation stays in <b>code</b>, the model only narrates it.</div>
+</div>
+</div>
+<div class="grid3">
+  <div class="card"><h3>OpenAI</h3><div class="meta">Forced <code>beta.chat.completions.parse</code> with the Pydantic schema as <code>response_format</code>. Reasoning models (o-series) skip temperature, use <code>reasoning_effort</code>.</div></div>
+  <div class="card"><h3>Claude</h3><div class="meta">Structured output via a <b>forced tool call</b> (<code>tool_choice</code> = the schema-shaped tool). Direct API or Claude-on-Vertex for DPDP residency.</div></div>
+  <div class="card"><h3>Gemini</h3><div class="meta">Controlled generation with <code>response_schema</code> on Vertex (asia-south1). This is what the ADK deploy path uses.</div></div>
+</div>
+<div class="note good"><b>Resilience:</b> if no LLM key is configured, the live runner stubs the reasoning functions with rule-based summaries/RCA so the deterministic pipeline still runs — agents never hard-fail on a missing model.</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">7</span> What Loki holds (sources &amp; fields)</h2>
+<p class="lead">Two kinds of streams: <b>log streams</b> (have a <code>source</code> label) and <b>metric streams</b> (have a <code>metric</code> label). Volumes are last-7-day live counts.</p>
+<div class="panel">
+<table>
+<thead><tr><th>Source</th><th>Records/7d</th><th>Format</th><th>Key fields</th></tr></thead>
+<tbody>
+<tr><td><b>solarwinds</b></td><td>168,252</td><td>JSON</td><td>timestamp, severity, node, ip, cpu_pct, mem_pct, bandwidth_pct, latency_ms, message, alert_type</td></tr>
+<tr><td><b>manageengine</b></td><td>113,929</td><td>JSON</td><td>alert_id, status, message + labels device_id, model, category, severity</td></tr>
+<tr><td><b>sentinel</b></td><td>1,104</td><td>logfmt</td><td>time, attack_type, severity, src_ip, country, action</td></tr>
+<tr><td><b>fortisiem</b></td><td>153</td><td>JSON</td><td>event_id, host, src_ip, user, message, rule_name, category, mitre_technique</td></tr>
+<tr><td><b>windows</b></td><td>73</td><td>JSON</td><td>event_id, host, user, domain, logon_type, process, message</td></tr>
+<tr><td><b>firewall</b></td><td>64</td><td>JSON</td><td>src_ip, dst_ip, src_port, dst_port, protocol, bytes, message, rule</td></tr>
+<tr><td><b>darknet</b></td><td>57</td><td>JSON</td><td>indicator_type, confidence, threat_actor, ioc_value, platform, message</td></tr>
+<tr><td><b>edr</b></td><td>48</td><td>JSON</td><td>host, severity, message</td></tr>
+<tr><td><b>ai-agent</b> <span class="pill llm" style="font-size:10px">written by agents</span></td><td>5,366</td><td>JSON</td><td>incident_id, type, severity, summary, root_cause, rca_summary, recommendation + per-agent</td></tr>
+</tbody>
+</table>
+<div class="legend" style="margin-top:14px">
+  <span><b>Metric streams</b> (keyed by <code>device_id</code>):</span>
+  <span><code>cpu_utilization_percent</code></span>
+  <span><code>interface_utilization_percent</code></span>
+  <span><code>latency_ms</code></span>
+  <span class="small">— value form <code>{"value": 16.29}</code></span>
+</div>
+</div>
+
+<div class="grid2" style="margin-top:16px">
+<div class="card">
+  <h3>AI write-back streams</h3>
+  <div class="meta">One incident → 4–5 Loki streams, each feeding a Grafana panel, split by the <code>agent</code> label:</div>
+  <div class="meta mono" style="color:#c4b5fd">
+    {source="ai-agent", agent="incident"}<br>
+    {…, agent="summary"} · {…, agent="rca"}<br>
+    {…, agent="recommendation"} · {…, agent="anomaly"}
+  </div>
+  <div class="meta">Labels are kept <b>low-cardinality</b> (source, agent, severity, incident_type); high-cardinality fields live in the JSON line, extracted at query time with <code>| json</code>.</div>
+</div>
+<div class="card">
+  <h3>Loki as source + sink (avoiding feedback loops)</h3>
+  <div class="meta">The agents read context with <code>source!="ai-agent"</code> in the broad selector so they never ingest <b>their own output</b> as evidence.</div>
+  <div class="meta">Metric streams (no <code>source</code> label) are excluded from event context via <code>source=~".+"</code> — context = real event logs, not time-series.</div>
+</div>
+</div>
+
+<!-- ============================================================= -->
+<h2><span class="num">8</span> Health verdict</h2>
+<div class="panel">
+<table>
+<thead><tr><th>Check</th><th>Status</th><th>Evidence (live)</th></tr></thead>
+<tbody>
+<tr><td>Pipeline running</td><td><span class="pill ok">PASS</span></td><td>Last write-back 2026-06-18 11:49:59Z; 677 incidents in last 2 h</td></tr>
+<tr><td>Full chain per incident</td><td><span class="pill ok">PASS</span></td><td>incident=rca=recommendation=summary=677 (1:1:1:1)</td></tr>
+<tr><td>LLM connected</td><td><span class="pill ok">PASS</span></td><td>LLM_PROVIDER=openai, key present, deep=gpt-4.1 / fast=gpt-4o-mini</td></tr>
+<tr><td>Loki read (context)</td><td><span class="pill ok">PASS</span></td><td>query_range against device_id labels returns lines</td></tr>
+<tr><td>Loki write-back (Grafana)</td><td><span class="pill ok">PASS</span></td><td>5,366 ai-agent records / 7 d across 7 agent labels</td></tr>
+<tr><td>Anomaly early-warning</td><td><span class="pill ok">PASS</span></td><td>23 anomaly signals in last 2 h</td></tr>
+<tr><td>Branch health + dashboard</td><td><span class="pill ok">PASS</span></td><td>1309 branch-health, 177 dashboard records / 2 h</td></tr>
+<tr><td>Kafka transport</td><td><span class="pill det">IDLE</span></td><td>Wired &amp; functional, but disabled on the live Loki runner (by design)</td></tr>
+</tbody>
+</table>
+</div>
+<div class="note good"><b>Verdict: agents are working properly.</b> The deterministic + LLM pipeline is live, reading from Loki, reasoning with OpenAI, and writing structured incidents back to Loki for Grafana — continuously, as of 2026-06-18.</div>
+
+<footer>
+  Generated from the codebase in <span class="mono">noc_soc_agents/</span> and verified against live Loki <span class="mono">http://65.0.120.127:3100</span> on 2026-06-18.
+  Files mapped: orchestrator.py · agents/{reasoning,correlation,anomaly,dashboard_summary,reporting}.py · adk_agents.py ·
+  connectors/{kafka_consumer,kafka_normalizer,kafka_producer,loki_client}.py · sinks/{outputs,loki_sink,jira_agent}.py ·
+  taxonomy.py · schemas.py · config.py · tools/run_loki_live.py.
+</footer>
+
+</div>
+</body>
+</html>
